@@ -5,7 +5,7 @@ Standby-Web replicates the iPhone's standby mode in a highly customizable, self-
 > This webpage is **fully vibecoded** and I have no experience at all with HTML.
 Currently the project itself is only in italian.
 
-### Features
+## Features
 * Various widgets:
     - clock (analog, digital or digital-vertical)
     - weather (data from OpenMeteo)
