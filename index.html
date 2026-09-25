@@ -1,0 +1,1283 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Standby Web</title>
+  <style>
+    :root{
+      --primary:#f5f5f5;
+      --secondary:#8c8c8c;
+      --background:#000000;
+      --bg:var(--background);
+      --fg:var(--primary);
+      --muted:var(--secondary);
+      --accent:#ff3b30;
+      --event:#3b82f6;
+      --radius:34px;
+      --shift-x:0px;
+      --shift-y:0px;
+      --ui-opacity:.08;
+      --edit-outline:0;
+      --two-cols-left-width:38%;
+      --two-cols-right-width:58%;
+      --two-cols-clock-height:100%;
+      --focus-clock-scale:1;
+    }
+
+    *{box-sizing:border-box}
+    html,body{margin:0;width:100%;height:100%;background:var(--background);color:var(--primary);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}
+    body{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+    button,input,select{font:inherit}
+    button{cursor:pointer}
+
+    #app{position:fixed;inset:0;background:var(--background);overflow:hidden;isolation:isolate}
+    #stage{
+      position:absolute;inset:0;z-index:2;pointer-events:none;
+      overflow:hidden;
+      transform:translate3d(var(--shift-x),var(--shift-y),0);
+      transition:transform 1.2s cubic-bezier(.2,.7,.2,1);
+      will-change:transform;
+    }
+
+
+    .widget{
+      position:absolute;z-index:4;pointer-events:auto;
+      container-type:size;
+      --fit-scale:1;
+      min-width:140px;
+      min-height:90px;
+      padding:clamp(8px,1.2vw,22px);
+      border-radius:var(--radius);
+      user-select:none;
+      outline:var(--edit-outline) solid #fff3;
+      outline-offset:4px;
+      overflow:hidden;
+    }
+    .widget[hidden]{display:none!important}
+    .widget.editable{cursor:grab;touch-action:none}
+    .widget.editable:active{cursor:grabbing}
+    .widget.dragging{opacity:.55;z-index:100!important}
+    .widget.editable .resize-handle{display:block;pointer-events:auto}
+    .resize-handle{
+      display:none;
+      position:absolute;right:4px;bottom:4px;width:24px;height:24px;border-radius:8px;
+      background:#fff1;border:1px solid #fff3;backdrop-filter:blur(8px);z-index:10;
+      cursor:nwse-resize;
+    }
+    .resize-handle{touch-action:none}.resize-handle:before,.resize-handle:after{content:"";position:absolute;background:#aaa;height:1px;width:9px;right:5px;bottom:8px;transform:rotate(-45deg);transform-origin:right center}
+    .resize-handle:after{bottom:12px;width:6px}
+
+    .clock-widget{display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+    #clock{display:inline-flex;align-items:baseline;font-size:clamp(42px,35cqh,280px);line-height:.86;font-weight:500;letter-spacing:-.075em;white-space:nowrap}
+    #clock .clock-seconds{display:none;font-size:1em;letter-spacing:-.045em;vertical-align:baseline;line-height:.86;margin-left:0}
+    .clock-seconds #clock .clock-seconds{display:inline-block}
+    #clock .seconds-separator{display:none;margin-left:0}
+    .clock-seconds #clock .seconds-separator{display:inline}
+    .clock-vertical #clock .seconds-separator{display:none!important}
+    #date{font-size:clamp(14px,7.5cqh,48px);margin-top:clamp(22px,5cqh,44px);color:var(--secondary);text-transform:lowercase;white-space:nowrap}
+    .clock-vertical #clock{white-space:normal;display:flex;flex-direction:column;align-items:flex-start;gap:0;line-height:.78}
+    .clock-vertical #clock .clock-hour,.clock-vertical #clock .clock-minute,.clock-vertical #clock .clock-seconds{display:block}
+    .clock-vertical #clock .clock-seconds{font-size:1em;line-height:.82;margin-left:0}
+    .clock-small-seconds #clock .clock-seconds{font-size:.70em}
+    .clock-analog #clock{display:none}
+    #analogClock{display:none;width:min(74cqw,74cqh);height:min(74cqw,74cqh);max-width:100%;max-height:100%;aspect-ratio:1;flex:none}
+    .clock-analog #analogClock{display:block}
+    .clock-analog .clock-seconds-option{display:flex}
+
+    .calendar-widget{display:flex;flex-direction:column;justify-content:flex-start}
+    #monthTitle{color:var(--primary);font-size:clamp(14px,calc(26px * var(--fit-scale)),44px);line-height:1.05;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+    #calendar{margin-top:clamp(8px,2cqh,16px);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(6,minmax(0,1fr));gap:clamp(2px,1.4cqw,14px);flex:1;min-height:0}
+    .dow,.day{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
+    .dow{color:var(--secondary);font-size:clamp(9px,calc(11px * var(--fit-scale)),16px);text-transform:uppercase}
+    .day{color:var(--primary);font-size:clamp(10px,calc(18px * var(--fit-scale)),25px);border-radius:50%;position:relative}
+    body.hide-month-title #monthTitle{display:none}
+    .day.today{color:var(--accent);background:transparent;font-weight:650}
+    .day.event:after{content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:var(--event);bottom:5px}
+
+    .weather-widget{display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+    #place{font-size:clamp(16px,calc(22px * var(--fit-scale)),38px);color:var(--secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .weather-main{display:flex;align-items:center;gap:clamp(10px,3cqw,32px);margin-top:clamp(6px,1.7cqh,12px);min-width:0}
+    #weatherIcon{font-size:clamp(42px,calc(13cqh + 2.5cqw),104px);line-height:1;flex:none;color:var(--primary);transition:color .2s}
+    #weatherIcon.weather-sunny{color:#ffd60a}.weather-partly{color:#d9d9d9}.weather-cloud{color:#b8c0cc}.weather-rain{color:#65b7ff}.weather-snow{color:#e8eef6}.weather-storm{color:#747474}.weather-fog{color:#a3a3a3}
+    body.weather-colored #weatherIcon.weather-sunny{color:#ffd60a} body.weather-colored #weatherIcon.weather-partly{color:#d9d9d9} body.weather-colored #weatherIcon.weather-cloud{color:#b8c0cc} body.weather-colored #weatherIcon.weather-rain{color:#65b7ff} body.weather-colored #weatherIcon.weather-snow{color:#e8eef6} body.weather-colored #weatherIcon.weather-storm{color:#5f6368} body.weather-colored #weatherIcon.weather-fog{color:#a3a3a3}
+    body:not(.weather-colored) #weatherIcon{color:var(--primary)!important}
+    #temperature{font-size:clamp(44px,calc(15cqh + 3cqw),125px);line-height:.9;font-weight:450;letter-spacing:-.06em;white-space:nowrap}
+    #weatherDesc{font-size:clamp(13px,calc(4.2cqh + 1.2cqw),28px);color:var(--secondary);margin-top:clamp(5px,1.5cqh,12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #hourly{display:grid;width:100%;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:clamp(4px,1.4cqw,10px);margin-top:clamp(10px,3cqh,24px);min-height:0}
+    .hour{color:var(--secondary);font-size:clamp(9px,calc(12px * var(--fit-scale)),17px);min-width:0;overflow:hidden}
+    .hour strong{display:block;color:var(--primary);font-size:clamp(12px,calc(17px * var(--fit-scale)),22px);font-weight:500;margin:4px 0;white-space:nowrap}
+    .hour span:last-child{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+    .moon-widget{display:flex;align-items:center;justify-content:flex-start;gap:clamp(10px,3cqw,30px);text-align:left}
+    #moonDisc{width:clamp(72px,17cqw,180px);height:auto;aspect-ratio:1;border-radius:50%;position:relative;overflow:hidden;flex:none}
+    #moonSvg{display:block;width:100%;height:100%;overflow:visible}
+    #moonBase{fill:var(--primary);}
+    #moonShadow{fill:var(--background);transform-origin:50% 50%;}
+    #moonDisc[data-phase="0"] #moonShadow{transform:translateX(0)}
+    #moonText{font-size:clamp(14px,calc(3.1cqw + 3px),42px);line-height:1.05;max-width:9ch}
+    #moonMeta{color:var(--secondary);font-size:clamp(10px,calc(11px * var(--fit-scale)),16px);margin-top:clamp(5px,1.5cqh,10px);max-width:24ch;line-height:1.35}
+    body.layout-focus-clock .moon-disc{}
+    body.layout-focus-clock .moon-widget #moonDisc{width:clamp(110px,28cqw,260px)}
+
+    .memo-widget{z-index:25;pointer-events:auto;touch-action:auto}
+    .memo-widget #memoText,.memo-widget #memoCanvas,.memo-widget #memoTools,.memo-widget .memo-tool{pointer-events:auto}
+    .memo-widget{display:flex;flex-direction:column;gap:clamp(6px,1.4cqh,14px)}
+    .memo-title{font-size:clamp(15px,calc(20px * var(--fit-scale)),34px);color:var(--primary)}
+    #memoText{width:100%;flex:1;min-height:0;resize:none;border:0;outline:0;background:transparent;pointer-events:auto;touch-action:auto;user-select:text;-webkit-user-select:text;cursor:text;color:var(--primary);font-family:inherit;font-size:clamp(14px,calc(17px * var(--fit-scale)),25px);line-height:1.25;padding:0}
+    #memoText::placeholder{color:color-mix(in srgb, var(--secondary) 55%, transparent)}
+    #memoTools{display:flex;gap:6px;align-items:center;flex:none}
+    .memo-tool{border:1px solid #fff2;background:#1118;color:var(--secondary);border-radius:999px;padding:5px 9px;font-size:12px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:auto;user-select:none}
+    .memo-tool.active{color:var(--primary);background:#fff1}
+    #memoCanvas{position:absolute;inset:38px 8px 8px 8px;display:none;touch-action:none;cursor:crosshair;pointer-events:auto}
+    .memo-widget.drawing #memoCanvas{display:block}
+    .memo-widget.drawing #memoText{display:none}
+    .battery-widget{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:clamp(6px,1cqh,12px)}
+    .battery-label{font-size:clamp(13px,calc(18px * var(--fit-scale)),26px);color:var(--secondary)}
+    .battery-line{width:min(100%,520px);height:clamp(8px,calc(1cqw + 1.7cqh),18px);border-radius:999px;background:#1c1c1c;overflow:hidden;border:1px solid #fff1}
+    #batteryFill{height:100%;width:50%;border-radius:inherit;background:var(--primary);transition:width .4s,background .3s}
+    #batteryValue{font-size:clamp(22px,calc(30px * var(--fit-scale)),52px);font-weight:450;letter-spacing:-.04em}
+
+    /* Layout presets */
+    body.layout-two-cols #stage{display:grid;grid-template-columns:var(--two-cols-left-width) var(--two-cols-right-width);grid-template-rows:1fr;gap:0;padding:3vw}
+    body.layout-two-cols .clock-page{grid-column:1;grid-row:1;display:flex!important;min-width:0;min-height:0;align-items:center;justify-content:flex-start;height:100%}
+    body.layout-two-cols .clock-page .clock-widget{position:relative!important;left:auto!important;top:auto!important;width:100%!important;height:var(--two-cols-clock-height)!important;min-height:0;align-self:center}
+    body.layout-two-cols .widget{position:relative!important;left:auto!important;top:auto!important;width:auto!important;height:auto!important;min-height:0;margin:0;}
+    body.layout-two-cols .stack-wrap{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:1.2vw;min-height:0;overflow:hidden;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none}
+    body.layout-two-cols .stack-wrap::-webkit-scrollbar{display:none}
+    body.layout-two-cols .stack-wrap .widget{flex:0 0 var(--preset-stack-size);width:100%!important;align-self:stretch;min-height:0;scroll-snap-align:start}
+    body.layout-focus-clock #stage{display:flex;flex-direction:row;width:200%;padding:3vw;gap:0;transform:translate3d(var(--slide-x,0%),0,0);transition:transform .45s ease}
+    body.layout-focus-clock .page{width:50%;height:100%;display:flex;flex:none;min-width:0;min-height:0}
+    body.layout-focus-clock .clock-page{align-items:center;justify-content:center}
+    body.layout-focus-clock .clock-page .clock-widget{position:relative!important;left:auto!important;top:auto!important;width:100%!important;height:100%!important;transform:scale(var(--focus-clock-scale));transform-origin:center}
+    body.layout-focus-clock .widgets-page{display:flex;flex-direction:column;gap:1.2vw;overflow:hidden;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none}
+    body.layout-focus-clock .widgets-page::-webkit-scrollbar{display:none}
+    body.layout-focus-clock .widgets-page .widget{position:relative!important;left:auto!important;top:auto!important;width:var(--preset-stack-width);height:var(--preset-stack-size);align-self:center;flex:none;min-height:0;scroll-snap-align:start}
+    body.layout-focus-clock.editing .resize-handle, body.layout-two-cols.editing .resize-handle{display:block}
+    .layout-dots{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:none;gap:6px;z-index:65}
+    .layout-dots span{width:6px;height:6px;border-radius:50%;background:#555;transition:.2s}
+    .layout-dots span.active{background:#eee}
+    .preset-divider{display:none;position:absolute;z-index:58;background:#fff1;border:1px solid #fff2;border-radius:999px;touch-action:none;backdrop-filter:blur(8px)}
+    body.layout-two-cols.editing .preset-divider{display:none}
+    body.layout-focus-clock.editing .preset-divider{display:none}
+
+    #controls{position:absolute;right:18px;bottom:18px;display:flex;gap:8px;z-index:5000;pointer-events:auto}
+    #saveLayout{position:absolute;left:18px;bottom:18px;display:none;z-index:70}
+    body.editing #saveLayout{display:inline-flex}
+    .icon-btn,.ghost-btn{
+      background:#fff0;border:1px solid #fff2;color:#fff;border-radius:999px;padding:10px 13px;backdrop-filter:blur(14px)
+    }
+    .icon-btn:hover,.ghost-btn:hover{background:#fff1}
+    #hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);color:#666;font-size:12px;z-index:3;pointer-events:none;transition:opacity .6s ease}
+    #hint.hidden{opacity:0}
+
+    #focusPill{
+      position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:70;
+      padding:7px 12px;border-radius:999px;background:#1119;border:1px solid #fff1;color:#777;
+      font-size:12px;letter-spacing:.02em;backdrop-filter:blur(14px);opacity:0;transition:opacity .3s
+    }
+    #focusPill.visible{opacity:1}
+
+    #toast{position:absolute;left:50%;top:20px;transform:translate(-50%,-15px);background:#1a1a1aeF;border:1px solid #fff2;padding:10px 14px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:120;color:var(--primary);font-size:13px}
+    #toast.show{opacity:1;transform:translate(-50%,0)}
+
+    /* Settings: sticky header/footer, only the middle scrolls. */
+    #settingsBackdrop{position:absolute;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(24px);z-index:6000;display:none;pointer-events:auto}
+    #settingsBackdrop.open{display:flex;align-items:center;justify-content:center}
+    .panel{width:min(820px,calc(100% - 28px));height:min(88vh,900px);display:grid;grid-template-rows:auto 1fr auto;background:#121212;border:1px solid #fff1;border-radius:28px;box-shadow:0 30px 100px #000;overflow:hidden}
+    .panel-header{padding:24px 26px 16px;border-bottom:1px solid #fff1}
+    .panel-body{overflow:auto;padding:0 26px}
+    .panel-footer{padding:14px 26px;background:#121212;border-top:1px solid #fff2;display:flex;gap:8px;justify-content:flex-end;position:relative;z-index:5}
+    .panel-footer button:disabled{opacity:.35;cursor:not-allowed;pointer-events:none}
+    .panel h1{margin:0 0 6px;font-size:28px}.panel .sub{color:#888;margin:0}
+    .section{padding:18px 0;border-bottom:1px solid #fff1}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:12px 0}
+    .row>label{color:var(--secondary)}
+    input,select{color:#fff;background:#1c1c1c;border:1px solid #fff2;border-radius:12px;padding:10px 12px;min-width:160px;outline:none}
+    input[type="range"]{min-width:200px}
+
+    input[type="color"]{appearance:none;-webkit-appearance:none;padding:0;width:172px;min-width:172px;height:42px;overflow:hidden;background:transparent;border-radius:12px;cursor:pointer}
+    input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
+    input[type="color"]::-webkit-color-swatch{border:0;border-radius:11px}
+    input[type="color"]::-moz-color-swatch{border:0;border-radius:11px}
+    @media (max-width:850px){input[type="color"]{width:100%;min-width:0;height:44px}}
+    input[type="radio"],input[type="checkbox"]{appearance:none;min-width:0;width:23px;height:23px;margin:0;flex:0 0 23px;border:1px solid #555;background:#191919;border-radius:7px;display:inline-grid;place-content:center;vertical-align:middle;box-shadow:inset 0 0 0 1px #000,0 0 0 1px #000;cursor:pointer}
+    input[type="radio"]{border-radius:50%}
+    input[type="checkbox"]::before{content:"";width:11px;height:11px;transform:scale(0);transition:transform .12s ease;border-radius:3px;background:#f5f5f5}
+    input[type="checkbox"]:checked::before{transform:scale(1)}
+    input[type="radio"]::before{content:"";width:9px;height:9px;transform:scale(0);transition:transform .12s ease;border-radius:50%;background:#f5f5f5}
+    input[type="radio"]:checked::before{transform:scale(1)}
+    .check-row{display:flex;align-items:center;gap:10px;justify-content:flex-start;color:var(--secondary)}
+    .check-row label{display:flex;align-items:center;gap:10px;color:#ddd;cursor:pointer}
+    .radio{display:flex;align-items:center;gap:8px;color:#ddd;cursor:pointer}
+    .tiny{font-size:12px;color:#777;line-height:1.45}
+    .widget-toggles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .toggle{padding:12px;border:1px solid #fff1;border-radius:14px;background:#171717;color:#ccc;text-align:left}.toggle.on{border-color:#fff4;color:#fff;background:#202020}
+    #eventList{display:flex;flex-direction:column;gap:8px;margin-top:10px}.event-item{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #fff1;padding:9px 11px;border-radius:12px;background:#171717}.event-item small{display:block;color:#888}
+    .danger{border-color:#f003!important;color:#ff8d85!important}
+    .radio-group{display:flex;gap:14px;flex-wrap:wrap}.radio{display:flex;align-items:center;gap:8px;color:var(--secondary)}
+    .row:has(> input[type="checkbox"]){justify-content:flex-start}.row:has(> input[type="checkbox"]) label{order:2}.row:has(> input[type="checkbox"]) input{order:1}
+    .move-order-note{margin-top:10px}
+
+    body.classic #clock{font-family:Georgia,serif;font-weight:400;letter-spacing:-.065em}
+    body.mono #clock{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+    .clock-centered .clock-widget{align-items:center;justify-content:center;text-align:center}
+    .clock-bold #clock,.clock-bold #date{font-weight:700}
+    body.rounded #clock{font-family:"Arial Rounded MT Bold","Trebuchet MS",ui-rounded,system-ui,sans-serif;font-weight:500}
+    .clock-bold.rounded #clock{font-weight:800}
+
+    @media (max-width:850px){
+      .widget{min-width:110px;min-height:80px}
+      #calendar{gap:5px}
+      .panel{height:min(92vh,900px)}
+      .panel-header{padding:18px 18px 14px}.panel-body{padding:0 18px}.panel-footer{padding:12px 18px}
+      #controls{right:12px;bottom:12px}.icon-btn{padding:9px 11px}
+    }
+    @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
+</head>
+<body>
+<div id="app">
+  <main id="stage">
+    <div class="page clock-page">
+      <section class="widget clock-widget" data-widget="clock">
+        <div id="clock"><span class="clock-hour">00</span><span class="clock-separator">:</span><span class="clock-minute">00</span><span class="seconds-separator">:</span><span class="clock-seconds"></span></div>
+        <canvas id="analogClock" aria-label="Orologio analogico"></canvas>
+        <div id="date">giovedì 10 settembre</div>
+        <div class="resize-handle" aria-hidden="true"></div>
+      </section>
+    </div>
+    <div class="page widgets-page">
+      <section class="widget calendar-widget" data-widget="calendar">
+        <div id="monthTitle">SETTEMBRE 2026</div>
+        <div id="calendar"></div>
+        <div class="resize-handle" aria-hidden="true"></div>
+      </section>
+      <section class="widget weather-widget" data-widget="weather">
+        <div id="place">Lecce</div>
+        <div class="weather-main"><div id="weatherIcon">☀︎</div><div><div id="temperature">--°</div><div id="weatherDesc">Caricamento meteo…</div></div></div>
+        <div id="hourly"></div>
+        <div class="resize-handle" aria-hidden="true"></div>
+      </section>
+      <section class="widget moon-widget" data-widget="moon">
+        <div id="moonDisc" aria-label="Fase lunare">
+          <svg id="moonSvg" viewBox="0 0 100 100" aria-hidden="true">
+            <defs><clipPath id="moonClip"><circle cx="50" cy="50" r="47"/></clipPath></defs>
+            <circle id="moonBase" cx="50" cy="50" r="47"/>
+            <circle id="moonShadow" cx="50" cy="50" r="47" clip-path="url(#moonClip)"/>
+          </svg>
+        </div>
+        <div><div id="moonText">Fase lunare</div><div id="moonMeta"></div></div>
+        <div class="resize-handle" aria-hidden="true"></div>
+      </section>
+      <section class="widget memo-widget" data-widget="memo">
+        <div class="memo-title">Memo</div>
+        <textarea id="memoText" placeholder="Scrivi qui un promemoria…"></textarea>
+        <canvas id="memoCanvas"></canvas>
+        <div id="memoTools"><button class="memo-tool" id="memoDraw" type="button">✎ Disegna</button><button class="memo-tool" id="memoClear" type="button">Cancella disegno</button><button class="memo-tool" id="memoWrite" type="button">⌨ Scrittura</button></div>
+        <div class="resize-handle" aria-hidden="true"></div>
+      </section>
+      <section class="widget battery-widget" data-widget="battery">
+        <div class="battery-label" id="batteryLabel">Batteria</div>
+        <div class="battery-line"><div id="batteryFill"></div></div>
+        <div id="batteryValue">--%</div>
+        <div class="resize-handle" aria-hidden="true"></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="hint">Tieni premuto su uno spazio vuoto per modificare la schermata</div>
+  <div class="preset-divider" id="presetDivider" aria-hidden="true"></div>
+  <div id="focusPill"><span id="focusLabel">Focus</span> · <span id="focusCountdown">00:00:00</span></div>
+  <div class="layout-dots" id="layoutDots"><span class="active"></span><span></span></div>
+
+  <button class="ghost-btn" id="saveLayout" type="button">Salva layout</button>
+
+  <div id="controls">
+    <button class="icon-btn" id="editBtn" title="Modifica layout" aria-label="Modifica layout">✎</button>
+    <button class="icon-btn" id="fullBtn" title="Schermo intero" aria-label="Schermo intero">⛶</button>
+    <button class="icon-btn" id="settingsBtn" title="Impostazioni" aria-label="Impostazioni">⚙</button>
+  </div>
+
+  <div id="settingsBackdrop">
+    <div class="panel" role="dialog" aria-modal="true" aria-label="Impostazioni">
+      <header class="panel-header">
+        <h1>Standby</h1>
+        <p class="sub">Personalizza aspetto, widget, eventi, meteo e Focus mode.</p>
+      </header>
+      <div class="panel-body">
+        <section class="section">
+          <div class="row"><label for="fontSelect">Font orologio</label><select id="fontSelect"><option value="system">System</option><option value="classic">Serif</option><option value="mono">Monospace</option><option value="rounded">Rounded / Bolle</option></select></div>
+          <div class="row"><label for="clockColor">Colore orologio</label><input id="clockColor" type="color" value="#f5f5f5"></div>
+          <div class="row"><label for="clockCentered">Centra nel box</label><input id="clockCentered" type="checkbox"></div>
+          <div class="row"><label for="clockBold">Grassetto</label><input id="clockBold" type="checkbox"></div>
+          <div class="row"><label for="clockStyle">Stile orologio</label><select id="clockStyle">
+            <option value="normal">Normale</option>
+            <option value="vertical">Verticale</option>
+            <option value="analog">Analogico</option>
+          </select></div>
+          <div class="row"><label for="showSeconds">Mostra secondi</label><input id="showSeconds" type="checkbox"></div>
+          <div class="row clock-seconds-option"><label for="smallSeconds">Secondi più piccoli</label><input id="smallSeconds" type="checkbox"></div>
+        </section>
+
+
+        <section class="section">
+          <strong>Colori</strong>
+          <div class="row"><label for="primaryColor">Colore primario</label><input id="primaryColor" type="color" value="#f5f5f5"></div>
+          <div class="row"><label for="secondaryColor">Colore secondario</label><input id="secondaryColor" type="color" value="#8c8c8c"></div>
+          <div class="row"><label for="backgroundColor">Sfondo</label><input id="backgroundColor" type="color" value="#000000"></div>
+          <button class="ghost-btn" id="resetColors" type="button">Ripristina colori</button>
+        </section>
+
+        <section class="section">
+          <strong>Disposizione</strong>
+          <div class="radio-group" id="layoutModeGroup" role="radiogroup" aria-label="Disposizione widget">
+            <label class="radio"><input type="radio" name="layoutMode" value="scattered"> Sparsi</label>
+            <label class="radio"><input type="radio" name="layoutMode" value="two-cols"> Due colonne</label>
+            <label class="radio"><input type="radio" name="layoutMode" value="clock-focus"> Due pagine</label>
+          </div>
+          <p class="tiny">Nelle modalità predefinite i widget vengono impilati automaticamente. In “Sparsi” puoi spostarli e ridimensionarli liberamente.</p>
+        </section>
+
+        <section class="section">
+          <strong>Widget visibili</strong>
+          <div class="widget-toggles" id="widgetToggles"></div>
+          <p class="tiny move-order-note">Per spostarli e ridimensionarli, chiudi questa finestra e tieni premuto su uno spazio vuoto.</p>
+        </section>
+
+        <section class="section">
+          <strong>Calendario</strong>
+          <div class="row"><label for="showMonthTitle">Mostra mese e anno</label><input id="showMonthTitle" type="checkbox"></div>
+        </section>
+
+        <section class="section">
+          <strong>Meteo</strong>
+          <div class="row"><label for="weatherCity">Città</label><input id="weatherCity" placeholder="Lecce"></div>
+          <div class="row"><label for="hoursCount">Previsioni (ore)</label><input id="hoursCount" type="number" min="1" max="12" step="1"></div>
+          <div class="row"><label for="weatherColorMode">Icone meteo</label><select id="weatherColorMode"><option value="mono">Monocolore</option><option value="colored">Colorate</option></select></div>
+          <button class="ghost-btn" id="weatherRefresh">Aggiorna meteo</button>
+          <p class="tiny">I dati arrivano da Open-Meteo. La ricerca della città usa il servizio di geocoding di Open-Meteo.</p>
+        </section>
+
+        <section class="section">
+          <strong>Batteria</strong>
+          <div class="row"><label for="batterySource">Mostra livello batteria</label><select id="batterySource"><option value="device">Questo dispositivo</option><option value="host">Host</option></select></div>
+          <p class="tiny">“Questo dispositivo” usa il livello del dispositivo su cui è aperta la pagina. “Host” usa il computer che sta servendo la pagina tramite il server Standby.</p>
+        </section>
+
+        <section class="section">
+          <strong>Eventi calendario</strong>
+          <div class="row"><input id="eventDate" type="date"><input id="eventTitle" placeholder="es. verifica di matematica"><button class="ghost-btn" id="addEvent">Aggiungi</button></div>
+          <div id="eventList"></div>
+        </section>
+
+        <section class="section">
+          <strong>Anti burn-in</strong>
+          <div class="row"><label for="burnIn">Spostamento pixel</label><input id="burnIn" type="checkbox"></div>
+          <p class="tiny">Sposta lentamente tutta la schermata di pochi pixel a intervalli regolari. È un aiuto software, non una garanzia contro il burn-in.</p>
+        </section>
+
+        <section class="section">
+          <strong>Focus mode</strong>
+          <div class="row"><label for="focusEnabled">Attiva</label><input type="checkbox" id="focusEnabled"></div>
+          <div class="radio-group" role="radiogroup" aria-label="Tipo di Focus">
+            <label class="radio"><input type="radio" name="focusType" value="timer" id="focusTypeTimer"> Timer</label>
+            <label class="radio"><input type="radio" name="focusType" value="until" id="focusTypeUntil"> Fino alle</label>
+          </div>
+          <div class="row" id="timerRow"><label for="focusMinutes">Durata (minuti)</label><input id="focusMinutes" type="number" min="1" max="1440" step="1"></div>
+          <div class="row" id="untilRow"><label for="focusUntil">Orario</label><input id="focusUntil" type="time"></div>
+          <p class="tiny">In Focus mode i widget restano visibili normalmente, mentre i controlli vengono nascosti e viene mostrato un piccolo timer in alto. La pagina prova a mantenere il fullscreen, ma il browser può comunque concedere all'utente l'uscita con Esc/F11, navigazione, cambio scheda o controlli di sistema.</p>
+        </section>
+      </div>
+      <footer class="panel-footer">
+        <button class="ghost-btn" id="closeSettings">Chiudi</button>
+        <button class="ghost-btn" id="saveSettings">Salva</button>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const widgets = [...document.querySelectorAll('.widget')];
+  const stage = $('#stage');
+  const app = $('#app');
+
+  const defaults = {
+    font:'system',
+    clockColor:'#f5f5f5',
+    primaryColor:'#f5f5f5',
+    secondaryColor:'#8c8c8c',
+    backgroundColor:'#000000',
+    clockCentered:false,
+    clockBold:false,
+    clockStyle:'normal',
+    showSeconds:false,
+    smallSeconds:false,
+    showMonthTitle:true,
+    weatherColorMode:'mono',
+    batterySource:'device',
+    city:'Lecce',
+    hours:3,
+    burnIn:true,
+    visible:{clock:true,calendar:true,weather:true,moon:true,memo:true,battery:true},
+    events:[],
+    positions:{
+      clock:{x:5,y:8,w:43,h:40},
+      calendar:{x:52,y:7,w:22,h:27},
+      weather:{x:5,y:53,w:43,h:40},
+      moon:{x:76,y:7,w:19,h:27},
+      memo:{x:52,y:38,w:22,h:27},
+      battery:{x:76,y:38,w:19,h:27}
+    },
+    focus:false,
+    focusType:'timer',
+    focusMinutes:30,
+    focusUntil:'',
+    layoutMode:'scattered',
+    twoColsSplit:46,
+    twoColsLeftWidth:38,
+    twoColsRightWidth:58,
+    twoColsClockHeight:100,
+    focusClockScale:1,
+    presetStackSize:92,
+    memoText:'',
+    memoDrawing:''
+  };
+
+  let settings = loadSettings();
+  let focusDeadline = null;
+  let longPressTimer = null;
+  let editMode = false;
+  let wakeLock = null;
+  let focusHistoryPushed=false;
+
+  function loadSettings(){
+    try{
+      const saved = JSON.parse(localStorage.getItem('standby-settings') || 'null');
+      if(!saved) return structuredClone(defaults);
+      return {
+        ...structuredClone(defaults), ...saved,
+        visible:{...defaults.visible,...(saved.visible||{})},
+        positions:Object.fromEntries(Object.keys(defaults.positions).map(id=>{
+          const base=defaults.positions[id];
+          const got=saved.positions?.[id];
+          const p=(got&&typeof got==='object')?got:{};
+          return [id,{x:Number.isFinite(Number(p.x))?Number(p.x):base.x,y:Number.isFinite(Number(p.y))?Number(p.y):base.y,w:Number.isFinite(Number(p.w))?Number(p.w):base.w,h:Number.isFinite(Number(p.h))?Number(p.h):base.h}];
+        })),
+        clockStyle:saved.clockStyle||defaults.clockStyle,
+        showSeconds:!!saved.showSeconds,
+        smallSeconds:!!saved.smallSeconds,
+        twoColsSplit:Number.isFinite(saved.twoColsSplit)?saved.twoColsSplit:defaults.twoColsSplit,
+        twoColsLeftWidth:Number.isFinite(saved.twoColsLeftWidth)?saved.twoColsLeftWidth:defaults.twoColsLeftWidth,
+        twoColsRightWidth:Number.isFinite(saved.twoColsRightWidth)?saved.twoColsRightWidth:defaults.twoColsRightWidth,
+        twoColsClockHeight:Number.isFinite(saved.twoColsClockHeight)?saved.twoColsClockHeight:defaults.twoColsClockHeight,
+        focusClockScale:Number.isFinite(saved.focusClockScale)?saved.focusClockScale:defaults.focusClockScale,
+        presetStackWidth:Number.isFinite(saved.presetStackWidth)?saved.presetStackWidth:defaults.presetStackWidth,
+        presetStackSize:Number.isFinite(saved.presetStackSize)?saved.presetStackSize:defaults.presetStackSize,
+        primaryColor:saved.primaryColor||defaults.primaryColor,
+        secondaryColor:saved.secondaryColor||defaults.secondaryColor,
+        backgroundColor:saved.backgroundColor||defaults.backgroundColor,
+        clockCentered:!!saved.clockCentered,
+        clockBold:!!saved.clockBold,
+        presetStackSize:Number.isFinite(saved.presetStackSize)?saved.presetStackSize:defaults.presetStackSize
+      };
+
+    }catch{return structuredClone(defaults)}
+  }
+
+  function save(){ localStorage.setItem('standby-settings', JSON.stringify(settings)); }
+
+  function updateClock(){
+    const now = new Date();
+    const time = now.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+    const [hh,mm,ss] = time.split(':');
+    $('#clock .clock-hour').textContent=hh;
+    $('#clock .clock-minute').textContent=mm;
+    const sec=$('#clock .clock-seconds');
+    sec.textContent=settings.showSeconds?ss:'';
+    sec.style.display=settings.showSeconds?'inline':'none';
+    $('#clock .clock-separator').textContent=settings.clockStyle==='vertical'?'':':';
+    $('#date').textContent=now.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
+    if(focusDeadline) renderFocusCountdown();
+    drawAnalogClock(now);
+  }
+  updateClock();
+  setInterval(updateClock,1000);
+
+
+  function drawAnalogClock(now=new Date()){
+    const canvas=$('#analogClock');
+    if(!canvas)return;
+    const r=canvas.getBoundingClientRect();
+    if(r.width<2 || r.height<2)return;
+    const dpr=Math.max(1,window.devicePixelRatio||1);
+    const size=Math.max(24,Math.floor(Math.min(r.width,r.height)));
+    if(canvas.width!==Math.round(size*dpr)||canvas.height!==Math.round(size*dpr)){
+      canvas.width=Math.round(size*dpr); canvas.height=Math.round(size*dpr);
+    }
+    const ctx=canvas.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,size,size);
+    const c=size/2,rad=size*.44,col=settings.clockColor||'#f5f5f5';
+    ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineCap='round';
+    ctx.lineWidth=Math.max(2,size*.018);ctx.beginPath();ctx.arc(c,c,rad,0,Math.PI*2);ctx.stroke();
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6-Math.PI/2;
+      const x1=c+Math.cos(a)*rad*.91,y1=c+Math.sin(a)*rad*.91;
+      const x2=c+Math.cos(a)*rad*.83,y2=c+Math.sin(a)*rad*.83;
+      ctx.lineWidth=Math.max(2,size*.012);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+    }
+    const h=(now.getHours()%12)+now.getMinutes()/60+now.getSeconds()/3600;
+    const min=now.getMinutes()+now.getSeconds()/60;
+    const sec=now.getSeconds()+now.getMilliseconds()/1000;
+    const hand=(value,scale,width,unitsPerTurn)=>{
+      const a=value/unitsPerTurn*Math.PI*2-Math.PI/2;
+      ctx.lineWidth=Math.max(2,size*width);ctx.beginPath();ctx.moveTo(c,c);
+      ctx.lineTo(c+Math.cos(a)*rad*scale,c+Math.sin(a)*rad*scale);ctx.stroke();
+    };
+    hand(h,.55,.035,12); hand(min,.78,.022,60); if(settings.showSeconds)hand(sec,.82,.009,60);
+    ctx.beginPath();ctx.arc(c,c,Math.max(3,size*.025),0,Math.PI*2);ctx.fill();
+  }
+
+  function buildCalendar(){
+    const now = new Date();
+    const y=now.getFullYear(), m=now.getMonth(), today=now.getDate();
+    $('#monthTitle').textContent=now.toLocaleDateString('it-IT',{month:'long',year:'numeric'}).toUpperCase();
+    const first=new Date(y,m,1).getDay();
+    const offset=(first+6)%7;
+    const days=new Date(y,m+1,0).getDate();
+    const labels=['Lun','Mar','Mer','Gio','Ven','Sab','Dom'];
+    const cal=$('#calendar'); cal.innerHTML='';
+    labels.forEach(x=>{const d=document.createElement('div');d.className='dow';d.textContent=x;cal.appendChild(d)});
+    for(let i=0;i<offset;i++)cal.appendChild(document.createElement('div'));
+    const eventDates=new Set(settings.events.map(e=>e.date));
+    for(let d=1;d<=days;d++){
+      const cell=document.createElement('div');
+      const iso = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      cell.className='day'+(d===today?' today':'')+(eventDates.has(iso)?' event':'');
+      cell.textContent=d;
+      cal.appendChild(cell);
+    }
+  }
+
+  function renderEvents(){
+    const box=$('#eventList');box.innerHTML='';
+    settings.events.forEach((e,i)=>{
+      const el=document.createElement('div');el.className='event-item';
+      el.innerHTML=`<div><strong>${escapeHtml(e.title)}</strong><small>${new Date(e.date+'T12:00:00').toLocaleDateString('it-IT',{weekday:'short',day:'2-digit',month:'short'})}</small></div><button class="icon-btn" type="button" data-delete="${i}">×</button>`;
+      box.appendChild(el);
+    });
+    box.querySelectorAll('[data-delete]').forEach(btn=>btn.onclick=()=>{settings.events.splice(Number(btn.dataset.delete),1);save();renderEvents();buildCalendar()});
+  }
+  function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+  const weatherMap={
+    0:['Sereno','☀︎','weather-sunny'],1:['Prevalentemente sereno','☀︎','weather-sunny'],2:['Parzialmente nuvoloso','◐','weather-partly'],3:['Nuvoloso','☁','weather-cloud'],45:['Nebbia','≋','weather-fog'],48:['Nebbia','≋','weather-fog'],
+    51:['Pioviggine','☂','weather-rain'],53:['Pioviggine','☂','weather-rain'],55:['Pioviggine','☂','weather-rain'],61:['Pioggia','☂','weather-rain'],63:['Pioggia','☂','weather-rain'],65:['Pioggia intensa','☂','weather-rain'],
+    71:['Neve','✳','weather-snow'],73:['Neve','✳','weather-snow'],75:['Neve intensa','✳','weather-snow'],80:['Rovesci','☂','weather-rain'],81:['Rovesci','☂','weather-rain'],82:['Rovesci forti','☂','weather-rain'],
+    95:['Temporale','ϟ','weather-storm'],96:['Temporale','ϟ','weather-storm'],99:['Temporale','ϟ','weather-storm']
+  };
+
+  async function geocode(city){
+    const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(city)+'&count=1&language=it&format=json');
+    if(!r.ok)throw new Error('Geocoding');
+    const j=await r.json();
+    if(!j.results?.length)throw new Error('Città non trovata');
+    return j.results[0];
+  }
+
+  async function loadWeather(){
+    try{
+      $('#weatherDesc').textContent='Caricamento…';
+      const g=await geocode(settings.city);
+      const url='https://api.open-meteo.com/v1/forecast?latitude='+g.latitude+'&longitude='+g.longitude+'&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&forecast_days=2&timezone=auto';
+      const r=await fetch(url);if(!r.ok)throw new Error('Forecast');
+      const j=await r.json();
+      const code=j.current.weather_code, desc=weatherMap[code]||['Meteo','•'];
+      $('#place').textContent=g.name+(g.country_code==='IT'?'':' · '+(g.country||''));
+      $('#temperature').textContent=Math.round(j.current.temperature_2m)+'°';
+      $('#weatherDesc').textContent=desc[0];$('#weatherIcon').textContent=desc[1];$('#weatherIcon').className=desc[2]||'';
+      const n=Math.max(1,Math.min(12,Number(settings.hours)||3));
+      const currentTs=new Date(j.current.time);
+      let best=0,min=Infinity;
+      j.hourly.time.forEach((t,i)=>{const diff=Math.abs(new Date(t)-currentTs);if(diff<min){min=diff;best=i}});
+      const rows=[];
+      for(let k=0;k<n;k++){
+        const i=Math.min(best+k,j.hourly.time.length-1), d=new Date(j.hourly.time[i]), wc=weatherMap[j.hourly.weather_code[i]]||['','•'];
+        rows.push(`<div class="hour"><span>${d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</span><strong class="${wc[2]||''}">${wc[1]} ${Math.round(j.hourly.temperature_2m[i])}°</strong><span>${wc[0]}</span></div>`);
+      }
+      $('#hourly').innerHTML=rows.join('');
+    }catch{
+      $('#weatherDesc').textContent='Meteo non disponibile';
+    }
+  }
+
+  function getMoon(date=new Date()){
+    const synodic=29.530588853;
+    if(window.SunCalc?.getMoonIllumination){
+      const m=SunCalc.getMoonIllumination(date);
+      const phase=((m.phase%1)+1)%1;
+      const percent=m.fraction*100;
+      const names=['Luna nuova','Luna crescente','Primo quarto','Gibbosa crescente','Luna piena','Gibbosa calante','Ultimo quarto','Luna calante'];
+      const index=Math.round(phase*8)%8;
+      return {age:phase*synodic,illumination:m.fraction,percent,phase:m.phase,waxing:m.waxing,name:names[index]};
+    }
+    // Fallback if the CDN is unavailable: still provide a continuous approximation.
+    const known=Date.UTC(2000,0,6,18,14,0);
+    const days=(date.getTime()-known)/86400000;
+    const age=((days%synodic)+synodic)%synodic;
+    const phase=age/synodic;
+    const illumination=(1-Math.cos(2*Math.PI*phase))/2;
+    const names=['Luna nuova','Luna crescente','Primo quarto','Gibbosa crescente','Luna piena','Gibbosa calante','Ultimo quarto','Luna calante'];
+    return {age,illumination,percent:illumination*100,phase,waxing:phase<.5,name:names[Math.round(phase*8)%8]};
+  }
+
+  // For two equal circles, solve for the center distance whose overlap leaves exactly
+  // the requested illuminated fraction. This produces a geometrically correct crescent/gibbous.
+  function circleOverlapFraction(d){
+    d=clamp(d,0,2);
+    if(d<=0)return 1;
+    if(d>=2)return 0;
+    const overlap=2*Math.acos(d/2)-0.5*d*Math.sqrt(Math.max(0,4-d*d));
+    return overlap/Math.PI;
+  }
+  function moonShadowDistanceForIllumination(f){
+    f=clamp(f,0,1);
+    if(f<=0.00001)return 0;
+    if(f>=0.99999)return 2;
+    let lo=0,hi=2;
+    // illuminated fraction = 1 - overlap fraction
+    for(let i=0;i<40;i++){
+      const mid=(lo+hi)/2;
+      const lit=1-circleOverlapFraction(mid);
+      if(lit<f)lo=mid; else hi=mid;
+    }
+    return (lo+hi)/2;
+  }
+
+  function renderMoon(){
+    const p=getMoon();
+    $('#moonText').textContent=p.name;
+    $('#moonMeta').textContent=Math.round(p.percent)+'% illuminata · giorno lunare '+p.age.toFixed(1);
+
+    const shadow=$('#moonShadow');
+    const d=moonShadowDistanceForIllumination(p.illumination);
+    const svgDistance=d*47;
+    // Waxing: dark circle is shifted left so the right side remains illuminated.
+    // Waning: dark circle is shifted right so the left side remains illuminated.
+    const direction=p.waxing ? -1 : 1;
+    shadow.style.transform=`translateX(${direction*svgDistance}px)`;
+    $('#moonDisc').dataset.phase=String(Math.round(p.phase*8)%8);
+  }
+  renderMoon();
+  setInterval(renderMoon,60000);
+
+  function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
+  function applyPositions(){
+    for(const w of widgets){
+      const base=defaults.positions[w.dataset.widget];
+      const raw=settings.positions[w.dataset.widget];
+      const p=raw&&typeof raw==='object'?{
+        x:Number.isFinite(Number(raw.x))?Number(raw.x):base.x,
+        y:Number.isFinite(Number(raw.y))?Number(raw.y):base.y,
+        w:Number.isFinite(Number(raw.w))?Number(raw.w):base.w,
+        h:Number.isFinite(Number(raw.h))?Number(raw.h):base.h
+      }:base;
+      settings.positions[w.dataset.widget]=p;
+      w.style.left=p.x+'%';w.style.top=p.y+'%';w.style.width=p.w+'%';w.style.height=p.h+'%';
+      w.hidden=(w.dataset.widget==='clock' ? !settings.visible.clock : !settings.visible[w.dataset.widget]);
+    }
+  }
+
+  function updateLayoutMode(){
+    document.body.classList.remove('layout-two-cols','layout-focus-clock');
+    document.querySelectorAll('.page').forEach(p=>p.style.display='');
+    const mode=settings.layoutMode||'scattered';
+    if(mode!=='clock-focus')document.documentElement.style.setProperty('--slide-x','0%');
+    if(mode==='two-cols'){
+      document.body.classList.add('layout-two-cols');
+      // In two-column mode, left clock stays fixed and the rest becomes a vertical card stack.
+      const page=document.querySelector('.widgets-page');
+      page.classList.add('stack-wrap');
+      document.querySelectorAll('.clock-page,.widgets-page').forEach(p=>p.style.display='');
+    }else if(mode==='clock-focus'){
+      document.body.classList.add('layout-focus-clock');
+      document.querySelectorAll('.clock-page,.widgets-page').forEach(p=>p.style.display='flex');
+      document.querySelector('.widgets-page').classList.add('widgets-page');
+      document.querySelector('.clock-page').classList.add('clock-page');
+    }else{
+      document.querySelectorAll('.page').forEach(p=>p.style.display='');
+      const clockPage=document.querySelector('.clock-page'), widgetsPage=document.querySelector('.widgets-page');
+      clockPage.style.display='contents'; widgetsPage.style.display='contents';
+    }
+    updateLayoutDots();
+  }
+
+  function updateLayoutDots(){
+    const dots=$('#layoutDots');
+    if(settings.layoutMode==='clock-focus'){
+      dots.style.display='flex';
+      [...dots.children].forEach((d,i)=>d.classList.toggle('active',(getSlidePage()===i)));
+    }else dots.style.display='none';
+  }
+  function getSlidePage(){return getComputedStyle(document.documentElement).getPropertyValue('--slide-x').trim()==='-50%'?1:0}
+
+
+  function applyPresetPositions(){
+    if(settings.layoutMode!=='scattered'){
+      // Clear absolute coordinates; CSS preset handles geometry.
+      widgets.forEach(w=>{w.style.left='';w.style.top='';w.style.width='';w.style.height=''});
+    }
+  }
+
+  function applyMemo(){
+    $('#memoText').value=settings.memoText||'';
+    setMemoDrawing(false);
+  }
+
+  function applyAppearance(){
+    document.body.classList.remove('classic','mono','rounded','clock-vertical','clock-analog','clock-seconds','clock-small-seconds','clock-centered','clock-bold');
+    if(settings.clockStyle==='vertical')document.body.classList.add('clock-vertical');
+    if(settings.clockStyle==='analog')document.body.classList.add('clock-analog');
+    if(settings.showSeconds)document.body.classList.add('clock-seconds');
+    if(settings.smallSeconds)document.body.classList.add('clock-small-seconds');
+    if(settings.clockCentered)document.body.classList.add('clock-centered');
+    if(settings.clockBold)document.body.classList.add('clock-bold');
+    if(settings.font==='classic')document.body.classList.add('classic');
+    if(settings.font==='mono')document.body.classList.add('mono');
+    if(settings.font==='rounded')document.body.classList.add('rounded');
+    $('#clock').style.color=settings.clockColor || settings.primaryColor || '#f5f5f5';
+    document.documentElement.style.setProperty('--primary',settings.primaryColor||'#f5f5f5');
+    document.documentElement.style.setProperty('--secondary',settings.secondaryColor||'#8c8c8c');
+    document.documentElement.style.setProperty('--background',settings.backgroundColor||'#000000');
+    document.body.classList.toggle('hide-month-title',!settings.showMonthTitle);
+    document.body.classList.toggle('weather-colored',settings.weatherColorMode==='colored');
+    document.documentElement.style.setProperty('--two-cols-left-width',clamp(Number(settings.twoColsLeftWidth)||38,22,70)+'%');
+    document.documentElement.style.setProperty('--two-cols-right-width',clamp(Number(settings.twoColsRightWidth)||58,25,75)+'%');
+    document.documentElement.style.setProperty('--two-cols-clock-height',clamp(Number(settings.twoColsClockHeight)||100,45,100)+'%');
+    document.documentElement.style.setProperty('--focus-clock-scale',clamp(Number(settings.focusClockScale)||1,.75,1.35));
+    document.documentElement.style.setProperty('--preset-stack-size',clamp(Number(settings.presetStackSize)||92,55,180)+'%');
+    document.documentElement.style.setProperty('--preset-stack-width',clamp(Number(settings.presetStackWidth)||94,55,100)+'%');
+    applyPositions();
+    applyPresetPositions();
+    updateLayoutMode();
+    applyMemo();
+  }
+
+  function updateWidgetToggles(){
+    const box=$('#widgetToggles');box.innerHTML='';
+    const labels={clock:'Orologio',calendar:'Calendario',weather:'Meteo',moon:'Luna',memo:'Memo',battery:'Batteria'};
+    Object.entries(settings.visible).forEach(([id,on])=>{
+      const b=document.createElement('button');b.type='button';b.className='toggle '+(on?'on':'');b.textContent=labels[id];
+      b.onclick=()=>{settings.visible[id]=!settings.visible[id];save();applyPositions();b.classList.toggle('on',settings.visible[id])};
+      box.appendChild(b);
+    });
+  }
+
+  function fillForm(){
+    $('#fontSelect').value=settings.font;
+    $('#clockColor').value=settings.clockColor || settings.primaryColor || '#f5f5f5';
+    $('#primaryColor').value=settings.primaryColor||'#f5f5f5';
+    $('#secondaryColor').value=settings.secondaryColor||'#8c8c8c';
+    $('#backgroundColor').value=settings.backgroundColor||'#000000';
+    $('#clockStyle').value=settings.clockStyle||'normal';
+    $('#showSeconds').checked=!!settings.showSeconds;
+    $('#smallSeconds').checked=!!settings.smallSeconds;
+    $('#clockCentered').checked=!!settings.clockCentered;
+    $('#clockBold').checked=!!settings.clockBold;
+    $('#showMonthTitle').checked=settings.showMonthTitle!==false;
+    $('#weatherColorMode').value=settings.weatherColorMode||'mono';
+    $('#batterySource').value=settings.batterySource||'device';
+    $('#weatherCity').value=settings.city;
+    $('#hoursCount').value=settings.hours;
+    $('#burnIn').checked=settings.burnIn;
+    $('#focusEnabled').checked=settings.focus;
+    $('#focusMinutes').value=settings.focusMinutes;
+    $('#focusUntil').value=settings.focusUntil;
+    document.querySelector(`input[name="focusType"][value="${settings.focusType}"]`).checked=true;
+    document.querySelector(`input[name="layoutMode"][value="${settings.layoutMode||'scattered'}"]`).checked=true;
+    updateFocusFields();
+    updateWidgetToggles();
+    renderEvents();
+  }
+
+  function openSettings(){
+    if(editMode)setEditMode(false);
+    fillForm();
+    const saveBtn=$('#saveSettings');
+    clearTimeout(openSettings.saveTimer);
+    saveBtn.disabled=true;
+    $('#settingsBackdrop').classList.add('open');
+    openSettings.saveTimer=setTimeout(()=>{
+      if($('#settingsBackdrop').classList.contains('open')) saveBtn.disabled=false;
+    },1000);
+  }
+  function closeSettings(){clearTimeout(openSettings.saveTimer);$('#saveSettings').disabled=false;$('#settingsBackdrop').classList.remove('open')}
+
+  function updateFocusFields(){
+    const type=document.querySelector('input[name="focusType"]:checked')?.value || 'timer';
+    $('#timerRow').style.opacity=type==='timer'?1:.4;
+    $('#untilRow').style.opacity=type==='until'?1:.4;
+    $('#focusMinutes').disabled=type!=='timer';
+    $('#focusUntil').disabled=type!=='until';
+  }
+  document.querySelectorAll('input[name="focusType"]').forEach(r=>r.addEventListener('change',updateFocusFields));
+  document.querySelectorAll('input[name="layoutMode"]').forEach(r=>r.addEventListener('change',()=>{settings.layoutMode=r.value;document.querySelector('.widgets-page')?.setAttribute('data-stack-index','0');save();applyAppearance()}));
+
+  function saveForm(){
+    const wasFocus=settings.focus;
+    settings.font=$('#fontSelect').value;
+    settings.clockColor=$('#clockColor').value || '#f5f5f5';
+    settings.primaryColor=$('#primaryColor').value || '#f5f5f5';
+    settings.secondaryColor=$('#secondaryColor').value || '#8c8c8c';
+    settings.backgroundColor=$('#backgroundColor').value || '#000000';
+    settings.clockStyle=$('#clockStyle').value||'normal';
+    settings.showSeconds=$('#showSeconds').checked;
+    settings.smallSeconds=$('#smallSeconds').checked;
+    settings.clockCentered=$('#clockCentered').checked;
+    settings.clockBold=$('#clockBold').checked;
+    settings.showMonthTitle=$('#showMonthTitle').checked;
+    settings.weatherColorMode=$('#weatherColorMode').value;
+    settings.batterySource=$('#batterySource').value||'device';
+    settings.city=$('#weatherCity').value.trim()||'Lecce';
+    settings.hours=clamp(Number($('#hoursCount').value)||3,1,12);
+    settings.burnIn=$('#burnIn').checked;
+    settings.focus=$('#focusEnabled').checked;
+    settings.focusType=document.querySelector('input[name="focusType"]:checked')?.value||'timer';
+    settings.focusMinutes=clamp(Number($('#focusMinutes').value)||30,1,1440);
+    settings.focusUntil=$('#focusUntil').value;
+    settings.layoutMode=document.querySelector('input[name="layoutMode"]:checked')?.value||'scattered';
+    save();applyAppearance();closeSettings();loadWeather();loadBattery();
+    if(settings.focus){startFocus(wasFocus)}else stopFocus();
+  }
+
+  function addEvent(){
+    const date=$('#eventDate').value,title=$('#eventTitle').value.trim();
+    if(!date||!title)return;
+    settings.events.push({date,title});save();$('#eventTitle').value='';renderEvents();buildCalendar();toast('Evento aggiunto');
+  }
+
+  // Memo text is persisted locally.
+  const canvas=$('#memoCanvas'), memoWidget=document.querySelector('.memo-widget'), ctx=canvas.getContext('2d');
+  $('#memoText').addEventListener('input',()=>{settings.memoText=$('#memoText').value;save()});
+  memoWidget?.addEventListener('pointerup',e=>{ if(!editMode && !memoWidget.classList.contains('drawing') && e.target.closest('.memo-widget')){ e.stopPropagation(); $('#memoText').focus(); } },{capture:false});
+
+  const memoInteractiveTargets=document.querySelectorAll('#memoText,#memoCanvas,#memoTools,.memo-tool');
+  memoInteractiveTargets.forEach(el=>{
+    el.addEventListener('pointerdown',e=>e.stopPropagation());
+    el.addEventListener('click',e=>e.stopPropagation());
+  });
+
+  // Simple white-pencil canvas for the Memo widget.
+  let drawing=false, lastX=0,lastY=0;
+  function sizeMemoCanvas(){
+    const r=canvas.getBoundingClientRect(), dpr=Math.max(1,devicePixelRatio||1);
+    if(r.width<1||r.height<1)return;
+    const old=document.createElement('canvas'); old.width=canvas.width; old.height=canvas.height;
+    if(canvas.width&&canvas.height)old.getContext('2d').drawImage(canvas,0,0);
+    canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);canvas.style.width=r.width+'px';canvas.style.height=r.height+'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.lineWidth=2.2;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#fff';
+    if(old.width&&old.height)ctx.drawImage(old,0,0,r.width,r.height);
+  }
+  function saveDrawing(){try{settings.memoDrawing=canvas.toDataURL('image/png');save()}catch{}}
+  function restoreDrawing(){
+    if(!settings.memoDrawing)return;
+    const img=new Image();img.onload=()=>{sizeMemoCanvas();ctx.drawImage(img,0,0,canvas.clientWidth,canvas.clientHeight)};img.src=settings.memoDrawing;
+  }
+  function setMemoDrawing(on){
+    memoWidget.classList.toggle('drawing',on);
+    $('#memoDraw').style.display=on?'none':'inline-block';
+    $('#memoClear').style.display=on?'inline-block':'none';
+    $('#memoWrite').style.display=on?'inline-block':'none';
+    $('#memoDraw').classList.toggle('active',on);
+    if(on)requestAnimationFrame(()=>{sizeMemoCanvas();restoreDrawing()});
+  }
+  $('#memoDraw').onclick=()=>setMemoDrawing(true);
+  $('#memoWrite').onclick=()=>setMemoDrawing(false);
+  $('#memoClear').onclick=()=>{if(!memoWidget.classList.contains('drawing'))return;ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight);settings.memoDrawing='';save()};
+  canvas.addEventListener('pointerdown',e=>{drawing=true;canvas.setPointerCapture?.(e.pointerId);const r=canvas.getBoundingClientRect();lastX=e.clientX-r.left;lastY=e.clientY-r.top});
+  canvas.addEventListener('pointermove',e=>{if(!drawing)return;const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;ctx.beginPath();ctx.moveTo(lastX,lastY);ctx.lineTo(x,y);ctx.stroke();lastX=x;lastY=y});
+  ['pointerup','pointercancel','pointerleave'].forEach(ev=>canvas.addEventListener(ev,e=>{if(drawing){drawing=false;saveDrawing()}}));
+  window.addEventListener('resize',()=>{if(memoWidget.classList.contains('drawing'))sizeMemoCanvas()});
+
+  // Battery source: this device (Battery Status API) or host (optional bridge from standby-host.sh).
+  let deviceBattery=null;
+  async function loadBattery(){
+    const source=settings.batterySource||'device';
+    $('#batteryLabel').textContent=source==='host'?'Batteria host':'Batteria';
+    const render=(pct,charging,sourceLabel)=>{
+      pct=Math.max(0,Math.min(100,Math.round(pct)));
+      $('#batteryValue').textContent=pct+'%'+(charging?' · ricarica':'');
+      $('#batteryFill').style.width=pct+'%';
+      $('#batteryFill').style.background=varBatteryColor(pct,charging);
+      $('#batteryFill').title=sourceLabel||'';
+    };
+    $('#batteryValue').textContent='…';
+    try{
+      if(source==='host'){
+        const host=await fetch('/__standby_battery',{cache:'no-store',headers:{'Accept':'application/json'}});
+        if(!host.ok){$('#batteryValue').textContent='N/D';$('#batteryFill').style.width='100%';return;}
+        const data=await host.json();
+        if(!Number.isFinite(Number(data.level))){$('#batteryValue').textContent='N/D';return;}
+        render(Number(data.level),!!data.charging,'host');
+        return;
+      }
+      if(!navigator.getBattery){$('#batteryValue').textContent='N/D';$('#batteryFill').style.width='100%';return;}
+      if(!deviceBattery) deviceBattery=await navigator.getBattery();
+      const localRender=()=>render(deviceBattery.level*100,deviceBattery.charging,'device');
+      if(!deviceBattery.__standbyBound){
+        deviceBattery.addEventListener('levelchange',localRender);
+        deviceBattery.addEventListener('chargingchange',localRender);
+        deviceBattery.__standbyBound=true;
+      }
+      localRender();
+    }catch{
+      $('#batteryValue').textContent='N/D';
+    }
+  }
+  // Horizontal / vertical swipe between preset pages.
+  let swipeStart=null;
+  app.addEventListener('pointerdown',e=>{if(editMode||e.target.closest('.widget,button,input,textarea,select,canvas,.panel,.resize-handle'))return;swipeStart={x:e.clientX,y:e.clientY}} ,{capture:true});
+  app.addEventListener('pointerup',e=>{
+    if(!swipeStart)return; const dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y;swipeStart=null;
+    if(settings.layoutMode==='clock-focus' && Math.abs(dx)>50 && Math.abs(dx)>Math.abs(dy)){
+      document.documentElement.style.setProperty('--slide-x',dx<0?'-50%':'0%');updateLayoutDots();
+    }else if((settings.layoutMode==='two-cols'||settings.layoutMode==='clock-focus') && Math.abs(dy)>50 && Math.abs(dy)>Math.abs(dx)){
+      const wrap=document.querySelector(settings.layoutMode==='two-cols'?'.stack-wrap':'.widgets-page');
+      const cards=[...wrap.querySelectorAll('.widget:not([hidden])')]; if(!wrap||!cards.length)return;
+      const current=Number(wrap.dataset.stackIndex||0);
+      const delta=dy<0?1:-1;
+      const idx=(current+delta+cards.length)%cards.length;
+      wrap.dataset.stackIndex=String(idx);
+      cards[idx].scrollIntoView({behavior:'smooth',block:'start'});
+    }
+  },{capture:true});
+
+  async function requestFullscreen(){
+    if(document.fullscreenElement)return true;
+    try{
+      await app.requestFullscreen({navigationUI:'hide',keyboardLock:'browser'}).catch(()=>app.requestFullscreen({navigationUI:'hide'})).catch(()=>app.requestFullscreen());
+      return true;
+    }catch{
+      toast('Fullscreen non disponibile in questo browser');return false;
+    }
+  }
+
+  async function tryLockKeyboard(){
+    try{
+      if(navigator.keyboard?.lock) await navigator.keyboard.lock(['Escape','F11']);
+    }catch{}
+  }
+
+  let wakeVideo=null;
+  function startMediaKeepAwake(){
+    try{
+      if(wakeVideo || !document.createElement('canvas').captureStream)return;
+      const c=document.createElement('canvas');c.width=2;c.height=2;
+      const ctx=c.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,2,2);
+      const stream=c.captureStream(1);wakeVideo=document.createElement('video');
+      wakeVideo.muted=true;wakeVideo.playsInline=true;wakeVideo.setAttribute('aria-hidden','true');
+      wakeVideo.style.cssText='position:fixed;width:1px;height:1px;opacity:.001;pointer-events:none;left:-10px;top:-10px';
+      wakeVideo.srcObject=stream;document.body.appendChild(wakeVideo);wakeVideo.play().catch(()=>{});
+    }catch{}
+  }
+  async function acquireWakeLock(){
+    if(document.visibilityState!=='visible')return false;
+    try{
+      if('wakeLock' in navigator){
+        if(wakeLock && !wakeLock.released)return true;
+        wakeLock=await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener?.('release',()=>{wakeLock=null;});
+        return true;
+      }
+    }catch(err){console.warn('Screen Wake Lock non disponibile',err)}
+    // Best-effort fallback for browsers without Screen Wake Lock.
+    startMediaKeepAwake();
+    return false;
+  }
+  async function releaseWakeLock(){try{await wakeLock?.release()}catch{}wakeLock=null}
+
+  async function startFocus(){
+    settings.focus=true;save();
+    if(!focusHistoryPushed){history.pushState({standbyFocus:true},'',location.href);focusHistoryPushed=true;}
+    const now=Date.now();
+    if(settings.focusType==='until' && settings.focusUntil){
+      const [hh,mm]=settings.focusUntil.split(':').map(Number);
+      const d=new Date();d.setHours(hh,mm,0,0);
+      if(d.getTime()<=now)d.setDate(d.getDate()+1);
+      focusDeadline=d.getTime();
+    }else{
+      focusDeadline=now+settings.focusMinutes*60000;
+    }
+    $('#focusLabel').textContent=settings.focusType==='until'?'Fino alle':'Focus';
+    $('#focusPill').classList.add('visible');
+    $('#controls').style.display='none';
+    updateHint(true);
+    await requestFullscreen();
+    await tryLockKeyboard();
+    await acquireWakeLock();
+    renderFocusCountdown();
+  }
+
+  async function stopFocus(){
+    settings.focus=false;save();focusDeadline=null;
+    $('#focusPill').classList.remove('visible');
+    $('#controls').style.display='flex';
+    await releaseWakeLock();
+    if(focusHistoryPushed){history.back();focusHistoryPushed=false;}
+  }
+
+  function renderFocusCountdown(){
+    if(!focusDeadline)return;
+    const diff=Math.max(0,focusDeadline-Date.now());
+    const s=Math.floor(diff/1000),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;
+    $('#focusCountdown').textContent=[h,m,sec].map(v=>String(v).padStart(2,'0')).join(':');
+    if(diff<=0){
+      settings.focus=false;save();focusDeadline=null;$('#focusPill').classList.remove('visible');$('#controls').style.display='flex';releaseWakeLock();toast('Focus mode terminata');
+    }
+  }
+  setInterval(renderFocusCountdown,1000);
+  document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible')await acquireWakeLock();});
+  window.addEventListener('pointerdown',()=>{acquireWakeLock()},{once:false,capture:true});
+  window.addEventListener('focus',()=>{acquireWakeLock()});
+  window.addEventListener('pagehide',()=>{try{wakeVideo?.pause()}catch{}try{wakeVideo?.srcObject?.getTracks().forEach(t=>t.stop())}catch{}wakeVideo=null});
+
+  document.addEventListener('fullscreenchange',async()=>{
+    if(!document.fullscreenElement && settings.focus && focusDeadline && Date.now()<focusDeadline){
+      // The browser may exit fullscreen independently. Re-entry is best-effort because browsers require user activation for fullscreen.
+      $('#focusLabel').textContent='Focus';
+      requestFullscreen();
+      $('#app').dataset.needsFullscreen='1';
+    }
+    if(document.fullscreenElement && settings.focus && focusDeadline && Date.now()<focusDeadline){
+      $('#controls').style.display='none';$('#focusPill').classList.add('visible');
+      await tryLockKeyboard();await acquireWakeLock();
+    }
+  });
+
+  // Any tap while Focus is active and fullscreen was exited gives the user a fresh activation to re-enter it.
+  app.addEventListener('click',async()=>{
+    if(settings.focus && focusDeadline && !document.fullscreenElement){
+      await requestFullscreen();
+      await tryLockKeyboard();
+    }
+  },true);
+
+  window.addEventListener('popstate',async()=>{
+    if(settings.focus && focusDeadline && Date.now()<focusDeadline){
+      if(!focusHistoryPushed){history.pushState({standbyFocus:true},'',location.href);focusHistoryPushed=true;}
+      await requestFullscreen();
+    }
+  });
+
+  const editButton=$('#editBtn');
+  editButton.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(!settings.focus)setEditMode(true);},{capture:true});
+  editButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(!settings.focus)setEditMode(true);});
+
+  const settingsButton=$('#settingsBtn');
+  settingsButton.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();openSettings();},{capture:true});
+  settingsButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openSettings();});
+  $('#fullBtn').addEventListener('pointerdown',async e=>{e.preventDefault();e.stopPropagation();if(document.fullscreenElement){await document.exitFullscreen()}else{await requestFullscreen()}},{capture:true});
+  $('#fullBtn').addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();if(document.fullscreenElement){await document.exitFullscreen()}else{await requestFullscreen()}});
+  $('#closeSettings').onclick=closeSettings;
+  $('#saveSettings').onclick=saveForm;
+  $('#addEvent').onclick=addEvent;
+  $('#weatherRefresh').onclick=loadWeather;
+
+  $('#resetColors').onclick=()=>{
+    $('#primaryColor').value='#f5f5f5';$('#secondaryColor').value='#8c8c8c';$('#backgroundColor').value='#000000';$('#clockColor').value='#f5f5f5';
+    settings.primaryColor='#f5f5f5';settings.secondaryColor='#8c8c8c';settings.backgroundColor='#000000';settings.clockColor='#f5f5f5';
+    applyAppearance();save();toast('Colori ripristinati');
+  };
+
+  function updateHint(forceHide=false){
+    if(forceHide){$('#hint').classList.add('hidden');return}
+    $('#hint').classList.remove('hidden');
+  }
+  setTimeout(()=>$('#hint').classList.add('hidden'),3000);
+
+  // Long press on empty space: capture-phase handler prevents mobile text-selection behavior.
+  app.addEventListener('pointerdown',e=>{
+    if(e.target.closest('.memo-widget')) return;
+    if(editMode || e.target.closest('.widget,button,input,textarea,select,canvas,.panel,.resize-handle')) return;
+    e.preventDefault();
+    clearTimeout(longPressTimer);
+    longPressTimer=setTimeout(()=>setEditMode(true),650);
+  },{capture:true});
+  ['pointerup','pointercancel','pointerleave'].forEach(ev=>app.addEventListener(ev,()=>clearTimeout(longPressTimer)));
+  app.addEventListener('contextmenu',e=>e.preventDefault());
+
+
+  function setEditMode(enabled,skipSave=false){
+    editMode=enabled;
+    stage.dataset.editing=enabled?'1':'0';
+    document.body.classList.toggle('editing',enabled);
+    document.documentElement.style.setProperty('--edit-outline',enabled?'1px':'0');
+    widgets.forEach(w=>w.classList.toggle('editable',enabled));
+    if(enabled){clearTimeout(layoutSaveTimer);toast('Modifica layout: trascina o usa l'+'angolo per ridimensionare');updateHint(true)}
+    else {if(!skipSave){save();toast('Layout salvato')}}
+  }
+
+  function pxToPercentX(px){return px/stage.clientWidth*100}
+  function pxToPercentY(py){return py/stage.clientHeight*100}
+
+  let layoutSaveTimer=null;
+  function scheduleLayoutSave(){
+    clearTimeout(layoutSaveTimer);
+    if(!editMode)return;
+    layoutSaveTimer=setTimeout(()=>{save();toast('Layout salvato automaticamente')},10000);
+  }
+  function saveLayoutNow(){
+    clearTimeout(layoutSaveTimer);layoutSaveTimer=null;save();toast('Layout salvato');setEditMode(false,true);
+  }
+  $('#saveLayout').onclick=saveLayoutNow;
+
+  function stageMetrics(){
+    const r=stage.getBoundingClientRect();
+    return {left:r.left,top:r.top,width:Math.max(1,r.width),height:Math.max(1,r.height)};
+  }
+  function setPositionPx(w,left,top,width,height){
+    w.style.left=left+'px';w.style.top=top+'px';w.style.width=width+'px';w.style.height=height+'px';
+  }
+  function commitPositionFromPx(w){
+    const m=stageMetrics(), r=w.getBoundingClientRect();
+    const p=settings.positions[w.dataset.widget];
+    p.x=clamp((r.left-m.left)/m.width*100,0,100-p.w);
+    p.y=clamp((r.top-m.top)/m.height*100,0,100-p.h);
+    p.w=clamp(r.width/m.width*100,15,100-p.x);
+    p.h=clamp(r.height/m.height*100,12,100-p.y);
+    applyPositions();
+    scheduleLayoutSave();
+  }
+  function isPreset(){return settings.layoutMode==='two-cols'||settings.layoutMode==='clock-focus'}
+  function finishPresetSize(){scheduleLayoutSave()}
+
+  widgets.forEach(w=>{
+    w.addEventListener('pointerdown',e=>{
+      if(!editMode || e.target.closest('.resize-handle'))return;
+      if(isPreset())return;
+      e.preventDefault();e.stopPropagation();
+      const p=settings.positions[w.dataset.widget],m=stageMetrics(),r=w.getBoundingClientRect(),pid=e.pointerId;
+      const startX=e.clientX,startY=e.clientY,left0=r.left-m.left,top0=r.top-m.top,width0=r.width,height0=r.height;
+      const move=ev=>{
+        if(ev.pointerId!==pid)return;
+        const left=clamp(left0+(ev.clientX-startX),0,m.width-width0);
+        const top=clamp(top0+(ev.clientY-startY),0,m.height-height0);
+        setPositionPx(w,left,top,width0,height0);
+        scheduleLayoutSave();
+      };
+      const end=()=>{
+        commitPositionFromPx(w);
+        try{w.releasePointerCapture(pid)}catch{}
+        w.removeEventListener('pointermove',move);w.removeEventListener('pointerup',end);w.removeEventListener('pointercancel',end);
+      };
+      try{w.setPointerCapture(pid)}catch{}
+      w.addEventListener('pointermove',move);w.addEventListener('pointerup',end);w.addEventListener('pointercancel',end);
+    });
+
+    const handle=w.querySelector('.resize-handle');
+    handle.addEventListener('pointerdown',e=>{
+      if(!editMode)return;
+      e.preventDefault();e.stopPropagation();
+      const id=w.dataset.widget,pid=e.pointerId;
+      if(isPreset()){
+        if(id==='clock' && settings.layoutMode==='two-cols'){
+          const startX=e.clientX,startY=e.clientY,startLeft=Number(settings.twoColsLeftWidth)||38,startH=Number(settings.twoColsClockHeight)||100;
+          const move=ev=>{
+            const dx=(ev.clientX-startX)/Math.max(1,window.innerWidth)*100;
+            const dy=(ev.clientY-startY)/Math.max(1,window.innerHeight)*100;
+            if(Math.abs(dx)>=Math.abs(dy)) settings.twoColsLeftWidth=clamp(startLeft+dx,22,70);
+            else settings.twoColsClockHeight=clamp(startH+dy,45,100);
+            applyAppearance();scheduleLayoutSave();
+          };
+          const end=()=>{try{handle.releasePointerCapture(pid)}catch{};handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end)};
+          try{handle.setPointerCapture(pid)}catch{};handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);return;
+        }
+        if(id==='clock' && settings.layoutMode==='clock-focus'){
+          const startX=e.clientX,startScale=settings.focusClockScale;
+          const move=ev=>{settings.focusClockScale=clamp(startScale+(ev.clientX-startX)/Math.max(1,window.innerWidth)*.8,.75,1.35);applyAppearance();scheduleLayoutSave()};
+          const end=()=>{try{handle.releasePointerCapture(pid)}catch{};handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end)};
+          try{handle.setPointerCapture(pid)}catch{};handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);return;
+        }
+        const startX=e.clientX,startY=e.clientY,startW=Number(settings.presetStackWidth)||94,startH=Number(settings.presetStackSize)||92,startRight=Number(settings.twoColsRightWidth)||58;
+        const move=ev=>{
+          const dx=(ev.clientX-startX)/Math.max(1,window.innerWidth)*100;
+          const dy=(ev.clientY-startY)/Math.max(1,window.innerHeight)*100;
+          if(settings.layoutMode==='two-cols'){
+            // The right column is independent from the left one. Resize its width directly,
+            // while the common card height remains independently adjustable.
+            settings.twoColsRightWidth=clamp(startRight+dx,25,75);
+            settings.presetStackSize=clamp(startH+dy,55,180);
+          }else{
+            settings.presetStackWidth=clamp(startW+dx,45,100);
+            settings.presetStackSize=clamp(startH+dy,55,180);
+          }
+          applyAppearance();scheduleLayoutSave();
+        };
+        const end=()=>{try{handle.releasePointerCapture(pid)}catch{};handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end)};
+        try{handle.setPointerCapture(pid)}catch{};handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);return;
+      }
+
+      const r=w.getBoundingClientRect(),m=stageMetrics(),startX=e.clientX,startY=e.clientY,width0=r.width,height0=r.height,left0=r.left-m.left,top0=r.top-m.top;
+      const move=ev=>{
+        const left=clamp(left0,0,m.width-width0);
+        const top=clamp(top0,0,m.height-height0);
+        const width=clamp(width0+ev.clientX-startX,120,m.width-left);
+        const height=clamp(height0+ev.clientY-startY,80,m.height-top);
+        setPositionPx(w,left,top,width,height);
+        scheduleLayoutSave();
+      };
+      const end=()=>{commitPositionFromPx(w);try{w.releasePointerCapture(pid)}catch{};w.removeEventListener('pointermove',move);w.removeEventListener('pointerup',end);w.removeEventListener('pointercancel',end)};
+      try{w.setPointerCapture(pid)}catch{};w.addEventListener('pointermove',move);w.addEventListener('pointerup',end);w.addEventListener('pointercancel',end);
+    });
+  });
+
+
+  // Escape exits edit mode/settings, but Focus remains controlled by the browser fullscreen security model.
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && editMode)setEditMode(false);
+    if(e.key==='Escape' && $('#settingsBackdrop').classList.contains('open'))closeSettings();
+  });
+
+  // Anti burn-in: very small, slow pixel shifts.
+  setInterval(()=>{
+    if(!settings.burnIn)return;
+    const x=Math.floor(Math.random()*7)-3,y=Math.floor(Math.random()*7)-3;
+    document.documentElement.style.setProperty('--shift-x',x+'px');
+    document.documentElement.style.setProperty('--shift-y',y+'px');
+  },55000);
+
+  function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),2300)}
+
+
+  const widgetObserver=new ResizeObserver(entries=>{
+    for(const entry of entries){
+      const w=entry.target, r=entry.contentRect;
+      const scale=Math.max(.65,Math.min(1.45,(r.width+r.height)/900));
+      w.style.setProperty('--fit-scale',scale.toFixed(3));
+      if(w.dataset.widget==='clock')drawAnalogClock();
+    }
+  });
+  widgets.forEach(w=>widgetObserver.observe(w));
+
+  // Initial layout and data.
+  $('#eventDate').value=new Date().toISOString().slice(0,10);
+  buildCalendar();renderEvents();applyAppearance();updateWidgetToggles();loadWeather();loadBattery();applyMemo();
+  // A wake lock can only be held while the page is active/visible; the API may
+  // still refuse the initial background-free request, so normal pointer/focus
+  // handlers below retry it after user interaction.
+  acquireWakeLock();
+  if(settings.focus)startFocus();
+})();
+</script>
+</body>
+</html>
